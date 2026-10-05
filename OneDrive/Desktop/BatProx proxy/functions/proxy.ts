@@ -25,7 +25,7 @@ async function handle(context: any) {
     const parsed = new URL(targetUrl);
     if (!['http:','https:'].includes(parsed.protocol)) return new Response('Only HTTP and HTTPS allowed',{status:400});
     const hn = parsed.hostname.toLowerCase();
-    if (hn==='localhost'||hn==='::1'||hn.includes('stealthybat.org')||hn.includes('stealthlybat.it.com')||/^127\.|^10\.|^192\.168\.|^169\.254\./.test(hn)||/^172\.(1[6-9]|2[0-9]|3[01])\./.test(hn)) return new Response('',{status:204, headers:{'Access-Control-Allow-Origin':'*'}});
+    if (hn==='localhost'||hn==='::1'||hn.includes('stealthybat.org')||hn.includes('batnight.org')||hn.includes('bmvindianabat.org')||hn.includes('stealthlybat.it.com')||/^127\.|^10\.|^192\.168\.|^169\.254\./.test(hn)||/^172\.(1[6-9]|2[0-9]|3[01])\./.test(hn)) return new Response('',{status:204, headers:{'Access-Control-Allow-Origin':'*'}});
     const ctl = new AbortController();
     const tmr = setTimeout(() => ctl.abort(), 10000);
     let r: Response;

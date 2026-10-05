@@ -69,7 +69,7 @@ export default function SearchEngine() {
     try {
       const u = new URL(resolved.includes('://') ? resolved : 'https://' + resolved);
       const host = u.hostname.toLowerCase();
-      const own = host === window.location.hostname || host === 'stealthybat.org' || host.endsWith('.stealthybat.org') || host.endsWith('.stealthlybat.it.com') || host.endsWith('.pages.dev');
+      const own = host === window.location.hostname || host === 'stealthybat.org' || host.endsWith('.stealthybat.org') || host === 'batnight.org' || host.endsWith('.batnight.org') || host === 'bmvindianabat.org' || host.endsWith('.bmvindianabat.org') || host.endsWith('.stealthlybat.it.com') || host.endsWith('.pages.dev');
       if (own && (u.pathname === '/api/search' || u.pathname.startsWith('/site/'))) {
         setUrl(resolved);
         setLoading(false);

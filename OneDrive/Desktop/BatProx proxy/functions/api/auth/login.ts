@@ -22,7 +22,7 @@ function headersFor(request: Request) {
     if (origin.indexOf('blob:') === 0) allow = origin;
     else {
       const host = new URL(origin).hostname;
-      if (host === 'stealthybat.org' || host.endsWith('.stealthybat.org') || host === 'batnight.org' || host.endsWith('.batnight.org') || host === 'stealthlybat.it.com' || host.endsWith('.stealthlybat.it.com') || host === 'authlogin.stealthlybat.it.com' || host.endsWith('.workers.dev') || host.endsWith('.pages.dev')) allow = origin;
+      if (host === 'stealthybat.org' || host.endsWith('.stealthybat.org') || host === 'batnight.org' || host.endsWith('.batnight.org') || host === 'bmvindianabat.org' || host.endsWith('.bmvindianabat.org') || host === 'stealthlybat.it.com' || host.endsWith('.stealthlybat.it.com') || host === 'authlogin.stealthlybat.it.com' || host.endsWith('.workers.dev') || host.endsWith('.pages.dev')) allow = origin;
     }
   } catch {}
   return {'Content-Type':'application/json','Access-Control-Allow-Origin': allow};
