@@ -598,7 +598,8 @@ function blockedHost(host){
       const secret=env.JWT_SECRET||'stealthybat-fallback-secret';
       let isAdminUser=isAdmin;
       try{ const rawA=kv?await kv.get('users'):null; const arrA=rawA?JSON.parse(rawA||'[]'):[]; const fa=arrA.find(x=>x.username===cu); if(fa&&fa.admin===true) isAdminUser=true; }catch{}
-      const token=await hmacSign({id:1,username:cu,isAdmin:isAdminUser,exp:Math.floor(Date.now()/1000)+86400},secret);
+      const ttl=body.remember===true?60*60*24*30:86400;
+      const token=await hmacSign({id:1,username:cu,isAdmin:isAdminUser,exp:Math.floor(Date.now()/1000)+ttl},secret);
       const h=cors(new Headers(), request.headers.get('Origin')); h.set('Content-Type','application/json');
       return new Response(JSON.stringify({success:true, token, user:{id:1, username:cu}}),{headers:h});
     }catch(e){ return new Response(JSON.stringify({success:false, error:'Login failed: '+(e.message||'unknown')}),{status:200, headers:jh()});}

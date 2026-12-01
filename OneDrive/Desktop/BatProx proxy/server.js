@@ -1169,7 +1169,7 @@ app.get('/api/suggestions/:userIdentifier', (req, res) => {
 
 app.post('/api/auth/login', async (req, res) => {
   try {
-    const { username, inviteCode } = req.body;
+    const { username, inviteCode, remember } = req.body;
 
     if (!username || !inviteCode) {
       return res.status(400).json({ error: 'Username and invite code are required' });
@@ -1186,7 +1186,7 @@ app.post('/api/auth/login', async (req, res) => {
       const token = jwt.sign(
         { id: userId, username: cleanUsername, isAdmin: !!isAdmin },
         JWT_SECRET,
-        { expiresIn: '7d' }
+        { expiresIn: remember === true ? '30d' : '7d' }
       );
       res.json({ success: true, token, user: { id: userId, username: resolveDisplayName(cleanUsername) } });
     };
