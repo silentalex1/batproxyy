@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import BatMascot from './BatMascot';
 import { launchBlobCloak, openAboutBlankPage } from './cloak';
 import { applyTabCloak } from './tabcloak';
+import Starfield from './launcher/Starfield';
+import TosCard, { agreeTos, hasAgreedTos } from './TosCard';
+import { forgetDevice, getRememberedDevice, rememberDevice } from './device';
 
 interface FieldErrors {
   username?: string;
@@ -22,8 +25,40 @@ export default function Login() {
   const [showForgot, setShowForgot] = useState(false);
   const [invitedBy, setInvitedBy] = useState('');
 
-  const [tosAgreed, setTosAgreed] = useState(() => localStorage.getItem('batprox-tos-agreed') === '1');
-  const [tosPrompt, setTosPrompt] = useState(false);
+  const [tosAgreed, setTosAgreed] = useState(hasAgreedTos);
+  const [tosPrompt, setTosPrompt] = useState(() => !hasAgreedTos());
+  const [remember, setRemember] = useState(() => { try { return localStorage.getItem('batprox-remember') === '1'; } catch { return false; } });
+  const [morphing, setMorphing] = useState(false);
+  const [resuming, setResuming] = useState(() => !!getRememberedDevice());
+  const [failToast, setFailToast] = useState<'ask' | 'thanks' | null>(null);
+  const failTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const enterLauncher = (token: string, user: string) => {
+    localStorage.setItem('batprox-token', token);
+    localStorage.setItem('batprox-user', user);
+    let reduce = false;
+    try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch {}
+    if (reduce) { navigate('/dashboard'); return; }
+    setMorphing(true);
+    setTimeout(() => navigate('/dashboard'), 420);
+  };
+
+  const showFailToast = () => {
+    setFailToast('ask');
+    if (failTimer.current) clearTimeout(failTimer.current);
+    failTimer.current = setTimeout(() => setFailToast(null), 14000);
+  };
+
+  const voteLogin = (working: boolean) => {
+    const who = username.trim() || localStorage.getItem('batprox-user') || 'guest';
+    try { localStorage.setItem('batprox-login-vote', working ? 'yes' : 'no'); } catch {}
+    fetch('/api/login-vote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: who, working }) }).catch(() => {});
+    setFailToast('thanks');
+    if (failTimer.current) clearTimeout(failTimer.current);
+    failTimer.current = setTimeout(() => setFailToast(null), 2600);
+  };
+
+  const openHelp = () => openAboutBlankPage(window.location.origin + '/login-status');
 
   const SECRET_KEY = 'QGBoaWJB';
   const TURNSTILE_SITEKEY = '';
@@ -161,10 +196,8 @@ export default function Login() {
         body: JSON.stringify({ username: forgotUser.trim(), answer: invitedBy.trim() })
       });
       if (payload && payload.token && payload.user && payload.user.username) {
-        localStorage.setItem('batprox-token', payload.token);
-        localStorage.setItem('batprox-user', payload.user.username);
         setShowForgot(false);
-        navigate('/dashboard');
+        enterLauncher(payload.token, payload.user.username);
       } else {
         setForgotError((payload && payload.error) || 'Could not recover that account.');
       }
@@ -264,6 +297,29 @@ export default function Login() {
     }
   }, []);
 
+  useEffect(() => {
+    const saved = getRememberedDevice();
+    if (!saved) return;
+    let alive = true;
+    (async () => {
+      try {
+        const r = await fetch('/api/auth/me', { cache: 'no-store', headers: { 'Authorization': `Bearer ${saved.token}` } });
+        if (!alive) return;
+        if (r.ok) {
+          const d = await r.json().catch(() => ({}));
+          if (!alive) return;
+          enterLauncher(saved.token, (d && d.user && d.user.username) || saved.user);
+          return;
+        }
+        if (r.status === 401 || r.status === 403) forgetDevice();
+      } catch {}
+      if (alive) setResuming(false);
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => () => { if (failTimer.current) clearTimeout(failTimer.current); }, []);
+
   const validateUsername = (value: string): string | undefined => {
     if (!value.trim()) return 'Username is required.';
     if (value.trim().length < 3) return 'Username must be at least 3 characters.';
@@ -308,83 +364,74 @@ export default function Login() {
       const payload = await tryBases('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: username.trim(), inviteCode: inviteCode.trim(), turnstileToken })
+        body: JSON.stringify({ username: username.trim(), inviteCode: inviteCode.trim(), turnstileToken, remember })
       });
       const failed = payload && (payload.success === false || (typeof payload.error === 'string' && !(typeof payload.token === 'string' && payload.token)));
       if (failed) {
         setServerError((payload && payload.error) || 'Login failed');
         setLoading(false);
+        showFailToast();
         return;
       }
       const gotToken = payload && typeof payload.token === 'string' ? payload.token : '';
       const gotUser = payload && payload.user && typeof payload.user.username === 'string' ? payload.user.username : '';
       if (!gotToken || !gotUser) {
-        setServerError('The login server answered without an account token. Press Login once more - if it keeps happening, report it from the orange link above.');
+        setServerError('The login server answered without an account token. Press Login once more - if it keeps happening, tap the ? next to Login.');
         setLoading(false);
+        showFailToast();
         return;
       }
-      localStorage.setItem('batprox-token', gotToken);
-      localStorage.setItem('batprox-user', gotUser);
-      navigate('/dashboard');
+      try { localStorage.setItem('batprox-remember', remember ? '1' : '0'); } catch {}
+      if (remember) rememberDevice(gotToken, gotUser);
+      else forgetDevice();
+      enterLauncher(gotToken, gotUser);
     } catch (e: any) {
       setServerError(e?.message || 'Network error. Please make sure the backend server is running.');
       setLoading(false);
+      showFailToast();
     }
   };
 
   const inputClasses = (hasError?: string) =>
-    `w-full px-4 sm:px-5 py-3.5 sm:py-4 rounded-2xl bg-white/[0.06] border text-white text-sm sm:text-base focus:outline-none transition-all backdrop-blur-md text-left shadow-xl ${
+    `w-full h-[52px] pl-12 pr-4 rounded-2xl bg-white/[0.045] border text-white text-[15px] placeholder-white/30 focus:outline-none transition-all ${
       hasError
-        ? 'border-red-500/60 focus:border-red-500 focus:ring-2 focus:ring-red-500/30'
-        : 'border-white/15 hover:border-white/25 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/70'
+        ? 'border-red-500/60 focus:border-red-400 focus:ring-4 focus:ring-red-500/15'
+        : 'border-white/10 hover:border-white/20 focus:border-[color:var(--bp-accent)] focus:ring-4 focus:ring-[rgba(var(--bp-glow),0.18)]'
     }`;
 
   return (
     <div
-      className="relative min-h-screen w-full bg-black overflow-y-auto font-sans text-white flex items-center justify-center px-4"
+      className="relative min-h-screen w-full overflow-y-auto font-sans text-white flex items-center justify-center px-4 py-10"
       onContextMenu={(e) => {
         e.preventDefault();
         setCtxMenu({ x: e.clientX, y: e.clientY });
       }}
       onClick={() => setCtxMenu(null)}
     >
+      <Starfield density={0.8} />
       <div className="fixed inset-0 pointer-events-none z-0">
-        <div
-          className="absolute inset-0 bg-repeat opacity-60"
-          style={{
-            backgroundImage: `radial-gradient(1px 1px at 20px 30px, #fff, rgba(0,0,0,0)),
-                              radial-gradient(1.5px 1.5px at 40px 70px, #fff, rgba(0,0,0,0)),
-                              radial-gradient(1px 1px at 90px 40px, #fff, rgba(0,0,0,0)),
-                              radial-gradient(2px 2px at 160px 120px, #ddd, rgba(0,0,0,0)),
-                              radial-gradient(1.5px 1.5px at 230px 190px, #fff, rgba(0,0,0,0)),
-                              radial-gradient(1px 1px at 300px 80px, #fff, rgba(0,0,0,0))`,
-            backgroundSize: '350px 350px',
-          }}
-        />
-        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[28rem] h-[28rem] bg-purple-600/30 rounded-full blur-[140px]" />
-        <div className="absolute top-2/3 left-1/3 -translate-x-1/2 -translate-y-1/2 w-72 h-72 bg-indigo-500/20 rounded-full blur-[110px]" />
-        <div className="absolute bottom-10 right-1/4 w-64 h-64 bg-fuchsia-600/10 rounded-full blur-[100px]" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,rgba(0,0,0,0.55)_70%,#000_100%)]" />
+        <div className="absolute top-[38%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-[30rem] h-[30rem] rounded-full blur-[150px]" style={{ background: 'rgba(var(--bp-glow), 0.26)' }} />
       </div>
 
       <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-[5]" />
 
-      <main className="relative z-10 w-full max-w-md">
-        <div className="flex flex-col items-center text-center mb-8 sm:mb-14">
+      <main className={`relative z-10 w-full max-w-[400px] ${morphing ? 'bp-morph-out' : 'bp-launch-in'}`}>
+        <div className="flex flex-col items-center text-center mb-8">
           <div className="relative">
-            <div className="absolute -inset-5 bg-purple-600/25 rounded-full blur-2xl animate-pulse-slow pointer-events-none" />
+            <div className="absolute -inset-5 rounded-full blur-2xl animate-pulse-slow pointer-events-none" style={{ background: 'rgba(var(--bp-glow), 0.25)' }} />
             <button
               type="button"
               onDoubleClick={openForgot}
               title="Double-click the bat"
-              className="relative w-24 h-24 rounded-[28px] bg-gradient-to-br from-purple-600 via-purple-500 to-indigo-600 flex items-center justify-center shadow-2xl shadow-purple-600/40 mb-6 ring-1 ring-white/20 transition-transform duration-300 hover:scale-105 active:scale-95 animate-bat-float"
+              className="relative w-20 h-20 rounded-[24px] bg-gradient-to-br from-purple-600 via-purple-500 to-indigo-600 flex items-center justify-center shadow-2xl shadow-purple-600/40 mb-5 ring-1 ring-white/20 transition-transform duration-300 hover:scale-105 active:scale-95 animate-bat-float"
             >
-              <BatMascot size={86} />
+              <BatMascot size={72} />
             </button>
             {showForgot && (
               <form
                 onSubmit={handleForgotSubmit}
-                className="absolute left-full top-0 ml-5 w-64 bg-[#0d0d12] border border-white/10 rounded-2xl p-4 shadow-2xl z-20 animate-fade-in"
+                onClick={(e) => e.stopPropagation()}
+                className="absolute left-1/2 -translate-x-1/2 sm:left-full sm:translate-x-0 top-full sm:top-0 mt-2 sm:mt-0 sm:ml-5 w-64 rounded-2xl bp-glass-strong p-4 z-20 bp-pop"
               >
                 <label className="block text-xs text-white/50 mb-2 text-left">Your username</label>
                 <input
@@ -392,158 +439,189 @@ export default function Login() {
                   value={forgotUser}
                   onChange={(e) => { setForgotUser(e.target.value); setForgotError(''); }}
                   autoFocus
-                  className="w-full px-3 py-2.5 rounded-lg bg-white/5 border border-white/10 text-white text-sm placeholder-gray-500 focus:outline-none focus:border-purple-500/60 transition-all mb-3"
+                  className="w-full px-3 py-2.5 rounded-lg bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:border-[color:var(--bp-accent)] transition-all mb-3"
                 />
                 <label className="block text-xs text-white/50 mb-2 text-left">Who invited you?</label>
                 <input
                   type="text"
                   value={invitedBy}
                   onChange={(e) => { setInvitedBy(e.target.value); setForgotError(''); }}
-                  className="w-full px-3 py-2.5 rounded-lg bg-white/5 border border-white/10 text-white text-sm placeholder-gray-500 focus:outline-none focus:border-purple-500/60 transition-all mb-3"
+                  className="w-full px-3 py-2.5 rounded-lg bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:border-[color:var(--bp-accent)] transition-all mb-3"
                 />
                 {forgotError && <p className="text-red-400 text-xs mb-3 text-left">{forgotError}</p>}
                 <button
                   type="submit"
-                  className="w-full py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-sm font-semibold transition-all"
+                  className="w-full py-2 rounded-lg text-white text-sm font-semibold transition-opacity hover:opacity-90"
+                  style={{ background: 'linear-gradient(135deg, var(--bp-accent), var(--bp-accent-2))' }}
                 >
                   Submit
                 </button>
               </form>
             )}
           </div>
-          <h1 className="text-5xl sm:text-6xl font-extrabold tracking-tight mb-3" style={{ color: 'var(--bp-accent)', textShadow: '0 0 25px rgba(var(--bp-glow), 0.35)' }}>
-            Bat Prox
-          </h1>
-          <p className="text-gray-400 text-sm tracking-wide">Login to your account.</p>
+          <h1 className="text-5xl font-extrabold tracking-tight bp-title">Bat Prox</h1>
+          <p className="text-white/45 text-sm mt-2">{resuming ? 'Signing you back in...' : 'Welcome back. Log in to continue.'}</p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => openAboutBlankPage(window.location.origin + '/login-status')}
-          className="w-full mb-4 px-5 py-3 rounded-2xl bg-black border border-orange-500/50 hover:border-orange-400 text-sm text-white/85 hover:text-white transition-all shadow-[0_0_18px_rgba(249,115,22,0.25)]"
-        >
-          Click <span className="text-orange-400 font-bold underline">here</span> to find out why you may not be able to login!!
-        </button>
-        <form
-          onSubmit={handleLogin}
-          noValidate
-          className="relative bg-black/55 border border-white/[0.12] rounded-3xl p-6 sm:p-9 backdrop-blur-2xl shadow-[0_30px_80px_-20px_rgba(88,28,135,0.55)] space-y-5 sm:space-y-7 overflow-hidden"
-        >
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-2/3 h-px bg-gradient-to-r from-transparent via-purple-400/60 to-transparent" />
-          <div>
-            <label
-              htmlFor="login-username"
-              className="block text-xs font-medium text-gray-300 uppercase tracking-wider mb-2 cursor-pointer"
-            >
-              Username
-            </label>
-            <div className="relative">
-              <svg className="w-5 h-5 text-gray-500 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
-              </svg>
-              <input
-                id="login-username"
-                type="text"
-                autoComplete="off"
-                value={username}
-                onChange={(e) => handleChange('username', e.target.value)}
-                onBlur={() => handleBlur('username')}
-                placeholder="enter the username"
-                className={`${inputClasses(errors.username)} placeholder-gray-400 pl-12`}
-              />
-            </div>
-            {errors.username && (
-              <p className="text-red-400 text-xs mt-2 ml-1">{errors.username}</p>
-            )}
+        {resuming ? (
+          <div className="rounded-3xl bp-glass-strong p-8 flex flex-col items-center gap-4">
+            <svg className="w-7 h-7 animate-spin text-white/70" fill="none" viewBox="0 0 24 24">
+              <circle className="opacity-20" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" />
+              <path className="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.4 0 0 5.4 0 12h4z" />
+            </svg>
+            <p className="text-sm text-white/55">This device is remembered.</p>
+            <button type="button" onClick={() => { forgetDevice(); setResuming(false); }} className="text-[12px] text-white/40 hover:text-white/80 underline underline-offset-4">Use a different account</button>
           </div>
-
-          <div>
-            <label
-              htmlFor="login-invite"
-              className="block text-xs font-medium text-gray-300 uppercase tracking-wider mb-2 cursor-pointer"
-            >
-              Invite Code
-            </label>
-            <div className="relative">
-              <svg className="w-5 h-5 text-gray-500 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" />
-              </svg>
-              <input
-                id="login-invite"
-                type="password"
-                autoComplete="off"
-                value={inviteCode}
-                onChange={(e) => handleChange('inviteCode', e.target.value)}
-                onBlur={() => handleBlur('inviteCode')}
-                placeholder="invite code: XXXX-XXXX"
-                className={`${inputClasses(errors.inviteCode)} placeholder-gray-400 pl-12`}
-              />
-            </div>
-            {errors.inviteCode && (
-              <p className="text-red-400 text-xs mt-2 ml-1">{errors.inviteCode}</p>
-            )}
-          </div>
-
-          {serverError && (
-            <div className="px-4 py-3 rounded-xl bg-red-600/20 border border-red-500/30 text-red-300 text-sm text-center">
-              {serverError}
-            </div>
-          )}
-
-          {TURNSTILE_SITEKEY !== '' && (
-            <div className="flex justify-center">
-              <div className="cf-turnstile" data-sitekey={TURNSTILE_SITEKEY} data-theme="dark" />
-            </div>
-          )}
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full min-h-[48px] py-4 rounded-2xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 hover:shadow-2xl hover:shadow-purple-600/40 text-white font-semibold transition-all hover:scale-[1.02] shadow-xl disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-xl flex items-center justify-center gap-3"
+        ) : (
+          <form
+            onSubmit={handleLogin}
+            noValidate
+            className="relative rounded-3xl bp-glass-strong p-6 sm:p-7 space-y-5 overflow-hidden"
           >
-            {loading && (
-              <svg className="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.4 0 0 5.4 0 12h4z" />
-              </svg>
-            )}
-            <span>{loading ? 'Logging in...' : 'Login'}</span>
-          </button>
-        </form>
+            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-2/3 h-px" style={{ background: 'linear-gradient(90deg, transparent, rgba(var(--bp-glow), 0.7), transparent)' }} />
+            <div>
+              <label htmlFor="login-username" className="block text-[11px] font-semibold text-white/50 uppercase tracking-[0.14em] mb-2 cursor-pointer">
+                Username
+              </label>
+              <div className="relative">
+                <svg className="w-5 h-5 text-white/35 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
+                </svg>
+                <input
+                  id="login-username"
+                  type="text"
+                  autoComplete="off"
+                  value={username}
+                  onChange={(e) => handleChange('username', e.target.value)}
+                  onBlur={() => handleBlur('username')}
+                  placeholder="enter the username"
+                  className={inputClasses(errors.username)}
+                />
+              </div>
+              {errors.username && <p className="text-red-400 text-xs mt-2 ml-1">{errors.username}</p>}
+            </div>
 
-        <p className="text-center text-gray-500 text-xs mt-6">
+            <div>
+              <label htmlFor="login-invite" className="block text-[11px] font-semibold text-white/50 uppercase tracking-[0.14em] mb-2 cursor-pointer">
+                Invite Code
+              </label>
+              <div className="relative">
+                <svg className="w-5 h-5 text-white/35 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" />
+                </svg>
+                <input
+                  id="login-invite"
+                  type="password"
+                  autoComplete="off"
+                  value={inviteCode}
+                  onChange={(e) => handleChange('inviteCode', e.target.value)}
+                  onBlur={() => handleBlur('inviteCode')}
+                  placeholder="XXXX-XXXX"
+                  className={inputClasses(errors.inviteCode)}
+                />
+              </div>
+              {errors.inviteCode && <p className="text-red-400 text-xs mt-2 ml-1">{errors.inviteCode}</p>}
+            </div>
+
+            <label className="flex items-center justify-between gap-3 cursor-pointer select-none">
+              <span className="text-[13px] text-white/60">Remember this device</span>
+              <span className="relative inline-flex">
+                <input type="checkbox" className="peer sr-only" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+                <span className="w-10 h-6 rounded-full bg-white/10 border border-white/10 transition-colors peer-checked:bg-[color:var(--bp-accent)] peer-focus-visible:ring-2 peer-focus-visible:ring-white/40" />
+                <span className="absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow transition-transform peer-checked:translate-x-4" />
+              </span>
+            </label>
+
+            {serverError && (
+              <div className="px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/25 text-red-200 text-[13px] text-center leading-snug bp-fade">
+                {serverError}
+              </div>
+            )}
+
+            {TURNSTILE_SITEKEY !== '' && (
+              <div className="flex justify-center">
+                <div className="cf-turnstile" data-sitekey={TURNSTILE_SITEKEY} data-theme="dark" />
+              </div>
+            )}
+            <div className="flex items-center gap-2.5">
+              <button
+                type="submit"
+                disabled={loading || morphing}
+                className="flex-1 h-[52px] rounded-2xl text-white font-semibold transition-all hover:brightness-110 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-3"
+                style={{ background: 'linear-gradient(135deg, var(--bp-accent), var(--bp-accent-2))', boxShadow: '0 16px 36px -14px rgba(var(--bp-glow), 0.9)' }}
+              >
+                {loading && (
+                  <svg className="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                    <path className="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.4 0 0 5.4 0 12h4z" />
+                  </svg>
+                )}
+                <span>{morphing ? 'Welcome!' : loading ? 'Logging in...' : 'Login'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={openHelp}
+                title="Why can't I log in?"
+                aria-label="Login help"
+                className="shrink-0 w-[52px] h-[52px] rounded-2xl bg-white/[0.05] border border-white/10 text-white/60 hover:text-white hover:bg-white/[0.09] transition-colors text-lg font-semibold"
+              >
+                ?
+              </button>
+            </div>
+          </form>
+        )}
+
+        <p className="text-center text-white/35 text-xs mt-6">
           An invite code is required to access Bat Prox.
+          <button type="button" onClick={() => navigate('/TOS')} className="ml-1.5 text-white/55 hover:text-white underline underline-offset-4">Terms</button>
         </p>
-        <div className="text-center mt-5">
-          <p className="text-[11px] text-amber-400/80 bg-amber-500/10 border border-amber-500/20 rounded-full px-4 py-1.5 inline-block">
-            beta release (expect some bugs) - if bugs make a report.
-          </p>
+        <div className="text-center mt-3">
+          <span className="text-[11px] text-amber-300/70 bg-amber-500/[0.08] border border-amber-500/15 rounded-full px-3 py-1 inline-block">
+            beta - if you find a bug, make a report
+          </span>
         </div>
-        <label className="flex items-center justify-center gap-2 mt-4 text-sm cursor-pointer select-none">
-          <input type="checkbox" checked={tosAgreed} onChange={e => { const v=e.target.checked; setTosAgreed(v); if(v) localStorage.setItem('batprox-tos-agreed','1'); else localStorage.removeItem('batprox-tos-agreed'); }} className="w-4 h-4 rounded border-white/20 bg-white/10 text-purple-600 focus:ring-purple-500" />
-          <span className="text-white/70">I have read the <span onClick={(e)=>{e.preventDefault(); navigate('/TOS');}} className="text-purple-400 hover:text-purple-300 underline cursor-pointer">TOS</span> of this platform.</span>
-        </label>
       </main>
 
       {ctxMenu && (
         <div
-          className="fixed z-50 bg-[#0d0d12] border border-white/15 rounded-xl shadow-2xl overflow-hidden"
+          className="fixed z-50 rounded-xl bp-glass-strong overflow-hidden bp-pop"
           style={{ left: ctxMenu.x, top: ctxMenu.y }}
           onClick={(e) => e.stopPropagation()}
         >
           <button
             onClick={openForgot}
-            className="px-4 py-2.5 text-sm text-white/80 hover:bg-purple-600/20 hover:text-white transition-all w-full text-left"
+            className="px-4 py-2.5 text-sm text-white/80 hover:bg-white/[0.08] hover:text-white transition-all w-full text-left"
           >
             forgot code?
           </button>
         </div>
       )}
 
+      {failToast && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm bp-toast-in" role="status">
+          <div className="rounded-2xl bp-glass-strong px-4 py-3.5 flex items-center gap-3">
+            {failToast === 'ask' ? (
+              <>
+                <span className="flex-1 text-[13px] text-white/80">Is login working for you?</span>
+                <button onClick={() => voteLogin(true)} className="h-8 px-3.5 rounded-lg text-[12px] font-semibold bg-emerald-500/15 text-emerald-200 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors">Yes</button>
+                <button onClick={() => { voteLogin(false); openHelp(); }} className="h-8 px-3.5 rounded-lg text-[12px] font-semibold bg-red-500/15 text-red-200 border border-red-500/30 hover:bg-red-500/25 transition-colors">No</button>
+                <button onClick={() => setFailToast(null)} aria-label="Dismiss" className="w-7 h-7 -mr-1 rounded-lg flex items-center justify-center text-white/40 hover:text-white">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.2} viewBox="0 0 24 24"><path strokeLinecap="round" d="M6 6l12 12M18 6L6 18" /></svg>
+                </button>
+              </>
+            ) : (
+              <span className="flex-1 text-[13px] text-white/80 text-center">Thanks - your answer was sent.</span>
+            )}
+          </div>
+        </div>
+      )}
+
       {tosPrompt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="bg-[#0b0b10] border border-white/15 rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl">
-            <p className="text-white text-sm mb-5">please read the tos and agree to the TOS.</p>
-            <button onClick={()=>setTosPrompt(false)} className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-semibold">Ok</button>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md bp-fade" role="dialog" aria-modal="true">
+          <div className="bp-sheet w-full max-w-md rounded-3xl bp-glass-strong p-5 sm:p-6 max-h-[92vh] overflow-y-auto">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/40 text-center">First time here</p>
+            <h2 className="text-xl font-extrabold text-white text-center mt-1 mb-5">Four quick rules</h2>
+            <TosCard onAccept={() => { agreeTos(); setTosAgreed(true); setTosPrompt(false); }} />
           </div>
         </div>
       )}

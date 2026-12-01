@@ -293,15 +293,11 @@ const Settings: React.FC<SettingsProps> = ({ isOpen, onClose }) => {
   }, [isOpen]);
 
   const profileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [homeDesign, setHomeDesign] = useState<'classic' | 'bento'>(() => {
-    try { return localStorage.getItem('bp-home-design') === 'classic' ? 'classic' : 'bento'; } catch { return 'bento'; }
-  });
-
-  const applyHomeDesign = (next: 'classic' | 'bento') => {
-    setHomeDesign(next);
-    try { localStorage.setItem('bp-home-design', next); } catch {}
-    try { window.dispatchEvent(new CustomEvent('bp-home-design', { detail: next })); } catch {}
-  };
+  const QUICK_LOOKS: Array<{ name: string; theme: string; background: BackgroundId; preview: string }> = [
+    { name: 'Dark purple', theme: 'Bat Purple', background: 'synthwave', preview: 'linear-gradient(160deg, #12041f, #2a0a4a 55%, #6d28d9)' },
+    { name: 'Pure black', theme: 'Bat Purple', background: 'black', preview: 'radial-gradient(circle at 70% 30%, rgba(168,85,247,0.35), transparent 40%), #000' },
+    { name: 'Blue-ish', theme: 'Moon', background: 'theme', preview: 'linear-gradient(160deg, #080c18, #0f2a4a 60%, #38bdf8)' }
+  ];
 
   const updateSettings = (next: SettingsData) => {
     setSettings(next);
@@ -686,6 +682,23 @@ const Settings: React.FC<SettingsProps> = ({ isOpen, onClose }) => {
 
             {activeSection === 'themes' && (
               <div className="max-w-2xl">
+                <p className="text-sm font-medium text-white/90 mb-1">Quick look</p>
+                <p className="text-xs text-white/40 mb-3">One tap to switch the whole vibe.</p>
+                <div className="grid grid-cols-3 gap-2.5 mb-7">
+                  {QUICK_LOOKS.map((l) => {
+                    const on = settings.theme === l.theme && settings.background === l.background;
+                    return (
+                      <button
+                        key={l.name}
+                        onClick={() => updateSettings({ ...settings, theme: l.theme, background: l.background })}
+                        className={`text-left p-2.5 rounded-xl border transition-colors ${on ? 'border-[var(--bp-accent)] bg-white/[0.06]' : 'border-white/10 bg-white/[0.03] hover:border-white/25'}`}
+                      >
+                        <span className="block w-full h-12 rounded-lg border border-white/10 mb-2" style={{ background: l.preview }} />
+                        <span className="block text-[12px] font-medium text-white">{l.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
                 <p className="text-sm font-medium text-white/90 mb-1">Pick a theme</p>
                 <p className="text-xs text-white/40 mb-5">The whole website recolors instantly.</p>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -755,24 +768,6 @@ const Settings: React.FC<SettingsProps> = ({ isOpen, onClose }) => {
 
             {activeSection === 'background' && (
               <div className="max-w-2xl">
-                <p className="text-sm font-medium text-white/90 mb-1">Homepage design</p>
-                <p className="text-xs text-white/40 mb-3">Switch between the new homepage and the old one.</p>
-                <div className="flex flex-wrap gap-2.5 mb-7">
-                  <button
-                    onClick={() => applyHomeDesign('classic')}
-                    className={`flex-1 min-w-[180px] text-left px-4 py-3 rounded-xl border transition-colors ${homeDesign === 'classic' ? 'border-[var(--bp-accent)] bg-white/[0.06]' : 'border-white/10 bg-white/[0.03] hover:border-white/25'}`}
-                  >
-                    <span className="block text-[13px] font-medium text-white">Old homepage design</span>
-                    <span className="block text-[11px] text-white/40 mt-0.5">clock, icon row and wide nav</span>
-                  </button>
-                  <button
-                    onClick={() => applyHomeDesign('bento')}
-                    className={`flex-1 min-w-[180px] text-left px-4 py-3 rounded-xl border transition-colors ${homeDesign === 'bento' ? 'border-[var(--bp-accent)] bg-white/[0.06]' : 'border-white/10 bg-white/[0.03] hover:border-white/25'}`}
-                  >
-                    <span className="block text-[13px] font-medium text-white">New homepage design</span>
-                    <span className="block text-[11px] text-white/40 mt-0.5">search card, sites and tools panels</span>
-                  </button>
-                </div>
                 <p className="text-sm font-medium text-white/90 mb-1">Pick a background or a custom background. This applies to every page.</p>
                 <p className="text-xs text-white/40 mb-5">Designs tint to your theme.</p>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">

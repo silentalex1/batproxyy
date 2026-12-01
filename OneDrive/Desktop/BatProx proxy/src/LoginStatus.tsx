@@ -1,23 +1,29 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import BatMascot from './BatMascot';
+import Starfield from './launcher/Starfield';
+
+function agoLabel(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 5) return 'just now';
+  if (s < 60) return `${s}s ago`;
+  const m = Math.floor(s / 60);
+  return m < 60 ? `${m}m ago` : `${Math.floor(m / 60)}h ago`;
+}
 
 export default function LoginStatus() {
   const navigate = useNavigate();
   const [up, setUp] = useState<boolean | null>(null);
-  const [_history, setHistory] = useState<boolean[]>([]);
-  const [lastChange, setLastChange] = useState<number>(Date.now());
   const [othersOnline, setOthersOnline] = useState(0);
   const [checking, setChecking] = useState(false);
-  const [verdict, setVerdict] = useState('');
   const [lastReason, setLastReason] = useState('');
-  const [voted, setVoted] = useState<string>(() => { try { return localStorage.getItem('batprox-login-vote') || ''; } catch { return ''; } });
+  const [lastChecked, setLastChecked] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
   const [showReport, setShowReport] = useState(false);
   const [reportText, setReportText] = useState('');
-  const [reportSent, setReportSent] = useState(false);
+  const [reportState, setReportState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [resetSent, setResetSent] = useState(false);
   const [me] = useState(() => { try { return localStorage.getItem('batprox-user') || 'guest'; } catch { return 'guest'; } });
-  const [reportUser, setReportUser] = useState(() => { try { return localStorage.getItem('batprox-user') || ''; } catch { return ''; } });
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const fetchWithTimeout = async (input: string, init: RequestInit, ms = 20000) => {
@@ -36,11 +42,11 @@ export default function LoginStatus() {
       const r = await fetch('/api/presence');
       if (r.ok) {
         const d = await r.json();
-        others = (d.users || []).filter((u: any) => u.active).length;
+        others = (d.users || []).filter((u: { active?: boolean }) => u.active).length;
       }
     } catch {}
     const API_BASES = ['', 'https://api.' + location.hostname.replace(/^www\./, ''), 'https://api.stealthybat.org'];
-    const BLOCKED = 'Your wifi or filter is returning its own page instead of the login server. The login itself is fine - try a phone hotspot or a different network.';
+    const BLOCKED = 'Your wifi or filter is returning its own page instead of the login server. Try a phone hotspot or a different network.';
     let sawHtml = false;
     const readJson = async (r: Response) => {
       let txt = '';
@@ -69,17 +75,17 @@ export default function LoginStatus() {
         try {
           const r = await fetchWithTimeout(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: '__probe__', inviteCode: '__probe__' }) }, 8000);
           if (r.status === 404 || r.status >= 500) {
-            lastErr = `Server error (${r.status}). Please try again.`;
+            lastErr = `Server error (${r.status}).`;
             continue;
           }
           const data = await readJson(r);
           if (!data) {
-            lastErr = sawHtml ? BLOCKED : 'The login server answered with something unreadable. Please try again.';
+            lastErr = sawHtml ? BLOCKED : 'The login server answered with something unreadable.';
             continue;
           }
           const payload = unwrapAuth(data);
           if (!payload || typeof payload !== 'object' || Object.keys(payload).length === 0) {
-            lastErr = 'The login server answered with an empty body. Please try again.';
+            lastErr = 'The login server answered with an empty body.';
             continue;
           }
           const hasSuccess = typeof payload.success === 'boolean';
@@ -87,7 +93,7 @@ export default function LoginStatus() {
           const hasToken = typeof payload.token === 'string' && payload.token.length > 0;
           const hasUser = payload.user && typeof payload.user.username === 'string';
           if (!hasSuccess && !hasError && !hasToken && !hasUser) {
-            lastErr = 'The login server answered without the expected account data. Please try again.';
+            lastErr = 'The login server answered without the expected account data.';
             continue;
           }
           if (!r.ok || payload.success === false) {
@@ -95,11 +101,11 @@ export default function LoginStatus() {
               loginUp = true;
               break;
             }
-            lastErr = 'The login server answered without the expected account data. Please try again.';
+            lastErr = 'The login server answered without the expected account data.';
             continue;
           }
           if (!hasToken || !hasUser) {
-            lastErr = 'The login server answered without the expected account data. Please try again.';
+            lastErr = 'The login server answered without the expected account data.';
             continue;
           }
           loginUp = true;
@@ -107,8 +113,8 @@ export default function LoginStatus() {
         } catch (e) {
           const aborted = e instanceof DOMException && e.name === 'AbortError';
           lastErr = aborted
-            ? 'The login server took too long to answer. Your network may be slow or filtered. Try again, or use a different network.'
-            : 'Could not reach the login server from this network. Try again, or use a different network.';
+            ? 'The login server took too long to answer. Your network may be slow or filtered.'
+            : 'Could not reach the login server from this network.';
         }
       }
       if (loginUp) break;
@@ -118,125 +124,132 @@ export default function LoginStatus() {
   }, []);
 
   const refresh = useCallback(async () => {
+    setChecking(true);
     const res = await probe();
     setOthersOnline(res.others);
     setLastReason(res.reason);
-    setUp(prev => {
-      if (prev !== null && prev !== res.up) setLastChange(Date.now());
-      return res.up;
-    });
-    setHistory(prev => [...prev.slice(-19), res.up]);
+    setUp(res.up);
+    setLastChecked(Date.now());
+    setChecking(false);
   }, [probe]);
 
   useEffect(() => {
     refresh();
     timerRef.current = setInterval(refresh, 15000);
-    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => { if (timerRef.current) clearInterval(timerRef.current); clearInterval(tick); };
   }, [refresh]);
 
-  const who = () => (reportUser.trim() || me || 'guest');
+  useEffect(() => {
+    if (!showReport) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowReport(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showReport]);
 
-  const castVote = async (working: boolean) => {
-    const v = working ? 'yes' : 'no';
-    setVoted(v);
-    try { localStorage.setItem('batprox-login-vote', v); } catch {}
-    try { await fetch('/api/login-vote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: who(), working }) }); } catch {}
-  };
-
-  const submitReport = async () => {
+  const submitReport = async (e: FormEvent) => {
+    e.preventDefault();
     const t = reportText.trim();
-    if (!t) return;
-    try { await fetch('/api/login-report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: who(), error: t }) }); setReportSent(true); setReportText(''); } catch {}
+    if (!t || reportState === 'sending') return;
+    setReportState('sending');
+    try {
+      const r = await fetch('/api/login-report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: me, error: t }) });
+      if (!r.ok) throw new Error();
+      setReportState('sent');
+      setReportText('');
+    } catch {
+      setReportState('error');
+    }
   };
 
   const requestReset = async () => {
-    try { await fetch('/api/pw-reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: who() }) }); } catch {}
+    try { await fetch('/api/pw-reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: me }) }); } catch {}
     setResetSent(true);
   };
 
-  const checkJustMe = async () => {
-    setChecking(true);
-    setVerdict('');
-    const res = await probe();
-    setOthersOnline(res.others);
-    setLastReason(res.reason);
-    setUp(res.up);
-    setHistory(prev => [...prev.slice(-19), res.up]);
-    if (!res.up) {
-      setVerdict(res.reason ? `${res.reason} Login is currently DOWN — not working for anyone right now. Please report the login error for me.` : 'Login is currently DOWN — not working for anyone right now. Please report the login error for me.');
-    } else {
-      setVerdict("it's up and working for you.");
-    }
-    setChecking(false);
-  };
-
-  const ago = Math.max(0, Math.floor((Date.now() - lastChange) / 60000));
-  const agoLabel = ago < 1 ? 'just now' : ago < 60 ? `${ago}m ago` : `${Math.floor(ago / 60)}h ago`;
+  const tone = up === null ? 'idle' : up ? 'up' : 'down';
+  const pill = {
+    idle: { label: 'CHECKING', sub: 'Testing the login server...', bg: 'rgba(255,255,255,0.06)', ring: 'rgba(255,255,255,0.14)', dot: '#a1a1aa', text: '#e4e4e7' },
+    up: { label: 'UP', sub: 'Login is working', bg: 'rgba(34,197,94,0.12)', ring: 'rgba(74,222,128,0.45)', dot: '#4ade80', text: '#bbf7d0' },
+    down: { label: 'DOWN', sub: 'Login is not working right now', bg: 'rgba(239,68,68,0.12)', ring: 'rgba(248,113,113,0.45)', dot: '#f87171', text: '#fecaca' }
+  }[tone];
 
   return (
-    <div className="relative min-h-screen w-full bg-black overflow-y-auto font-sans text-white flex flex-col items-center px-4 py-10">
-      <div className="fixed inset-0 pointer-events-none z-0">
-        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[28rem] h-[28rem] bg-purple-600/25 rounded-full blur-[140px]" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,rgba(0,0,0,0.55)_70%,#000_100%)]" />
-      </div>
-      <button onClick={() => navigate('/')} title="Back to login" className="relative z-10 w-24 h-24 rounded-[28px] bg-gradient-to-br from-purple-600 via-purple-500 to-indigo-600 flex items-center justify-center shadow-2xl shadow-purple-600/40 mb-5 hover:scale-105 transition-transform">
-        <BatMascot size={86} />
-      </button>
-      <h1 className="relative z-10 text-4xl font-extrabold tracking-tight mb-1" style={{ color: 'var(--bp-accent)' }}>Login Status</h1>
-      <p className="relative z-10 text-white/50 text-sm mb-7">currently working.</p>
-      <div className="relative z-10 w-full max-w-3xl bg-black/55 border border-white/10 rounded-3xl p-6 sm:p-8 backdrop-blur-2xl shadow-2xl mb-5">
-        <div className="flex items-center gap-3 mb-5">
-          <span className={`w-3.5 h-3.5 rounded-full ${up === null ? 'bg-white/20' : up ? 'bg-green-400 shadow-[0_0_14px_rgba(74,222,128,0.9)]' : 'bg-red-500 shadow-[0_0_14px_rgba(239,68,68,0.9)]'}`} />
-          <p className="text-lg font-bold">{up === null ? 'Checking...' : up ? 'UP — login is working' : 'DOWN — login is not working'}</p>
-          <span className="ml-auto text-[11px] text-white/35">updated {agoLabel} - auto refresh 15s</span>
-        </div>
-        <div className="w-full h-6 rounded-full bg-white/5 overflow-hidden mb-2 border border-white/5">
-          <div className={`h-full transition-all duration-500 ${up === null ? 'bg-white/20' : up ? 'bg-green-500' : 'bg-red-500'}`} style={{ width: '100%' }} />
-        </div>
-        {lastReason && up === false && <p className="text-[11px] text-red-300/80 mb-2">{lastReason}</p>}
-        <p className="text-[11px] text-white/35">{othersOnline} user{othersOnline === 1 ? '' : 's'} online right now</p>
-      </div>
-      <div className="relative z-10 w-full max-w-3xl grid sm:grid-cols-2 gap-5">
-        <div className="bg-black/55 border border-white/10 rounded-3xl p-6 backdrop-blur-2xl">
-          <h2 className="text-sm font-bold text-white mb-4">What to do:</h2>
-          <p className="text-xs text-white/60 leading-relaxed mb-2">[+] Make sure you type in your password CORRECTLY.</p>
-          <p className="text-xs text-white/60 leading-relaxed mb-4">[+] Click check status to see if login is working for you right now.</p>
-          <button onClick={checkJustMe} disabled={checking} className="w-full py-3 rounded-xl bg-orange-500/90 hover:bg-orange-400 disabled:opacity-70 text-black text-sm font-bold transition-all flex items-center justify-center gap-2">
-            {checking ? (
-              <>
-                <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.4 0 0 5.4 0 12h4z" /></svg>
-                detecting if the issue is just you..
-              </>
-            ) : 'check status'}
-          </button>
-          {verdict && <p className={`text-xs rounded-xl px-4 py-3 mt-4 leading-relaxed border ${up ? 'text-green-200 bg-green-500/10 border-green-500/25' : 'text-orange-200 bg-orange-500/10 border-orange-500/25'}`}>{verdict}</p>}
-          <p className="text-xs text-white/60 leading-relaxed mt-4">[+] If it's up, it's working for you. If it's down, please report.</p>
-        </div>
-        <div className="bg-black/55 border border-white/10 rounded-3xl p-6 backdrop-blur-2xl">
-          <h2 className="text-sm font-bold text-white mb-4">What to do if you've been waiting forever and login STILL not working for you</h2>
-          <p className="text-xs text-white/60 leading-relaxed">If you've been waiting for at least an hour, then let me know as if you've been waiting for an hour then that means it's a backend service error. Even though it's working for few other people.</p>
-        </div>
-      </div>
-      <div className="relative z-10 w-full max-w-3xl bg-black/55 border border-white/10 rounded-3xl p-6 sm:p-8 backdrop-blur-2xl shadow-2xl mt-5">
-        <h2 className="text-sm font-bold text-white mb-2">is the login working for you?</h2>
-        <input value={reportUser} onChange={e => setReportUser(e.target.value)} placeholder="your username" className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-orange-500/60 text-sm mb-3" />
-        <div className="flex gap-2.5">
-          <button onClick={() => { castVote(true); setShowReport(false); }} className={`flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all border ${voted === 'yes' ? 'bg-green-500/35 text-white border-green-400/70 shadow-[0_0_18px_rgba(74,222,128,0.35)]' : 'bg-green-600/20 hover:bg-green-600/40 text-green-200 border-green-500/30'}`}>yes{voted === 'yes' ? ' ✓' : ''}</button>
-          <button onClick={() => { castVote(false); setShowReport(true); }} className={`flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all border ${voted === 'no' ? 'bg-red-500/35 text-white border-red-400/70 shadow-[0_0_18px_rgba(239,68,68,0.35)]' : 'bg-red-600/20 hover:bg-red-600/40 text-red-200 border-red-500/30'}`}>no{voted === 'no' ? ' ✓' : ''}</button>
-        </div>
-        {voted && <p className="text-xs text-white/45 mt-2.5">Thanks — your vote ({voted}) was recorded. You can change it any time.</p>}
-        {!showReport && <button onClick={() => setShowReport(true)} className="text-[11px] text-orange-300/70 hover:text-orange-200 underline mt-2.5">report a login error</button>}
-        {showReport && (
-          <div className="mt-4">
-            <label className="block text-xs text-white/50 mb-1.5">Enter the login report error so i can fix it please:</label>
-            <textarea value={reportText} onChange={e => setReportText(e.target.value)} placeholder="describe what happens when you try to login..." className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-orange-500/60 text-sm min-h-[90px] resize-none mb-3" />
-            <button onClick={submitReport} className="w-full py-2.5 rounded-xl bg-orange-500/90 hover:bg-orange-400 text-black text-sm font-bold transition-all">Submit Error</button>
-            {reportSent && <p className="text-xs text-green-300 mt-2">Report sent. The admin will review it.</p>}
+    <div className="relative min-h-screen w-full overflow-y-auto font-sans text-white flex flex-col items-center justify-center px-4 py-12">
+      <Starfield density={0.7} />
+      <div className="relative z-10 w-full max-w-md flex flex-col items-center bp-launch-in">
+        <button onClick={() => navigate('/')} title="Back to login" className="w-14 h-14 rounded-[18px] bg-gradient-to-br from-purple-600 via-purple-500 to-indigo-600 flex items-center justify-center shadow-2xl shadow-purple-600/40 mb-4 hover:scale-105 transition-transform">
+          <BatMascot size={50} />
+        </button>
+        <h1 className="text-2xl font-extrabold tracking-tight" style={{ color: 'var(--bp-accent)' }}>Login Status</h1>
+
+        <div className="w-full mt-7 rounded-3xl bp-glass-strong p-7 sm:p-8 flex flex-col items-center text-center">
+          <div
+            className="inline-flex items-center gap-4 pl-6 pr-8 h-20 rounded-full transition-colors duration-500"
+            style={{ background: pill.bg, boxShadow: `inset 0 0 0 1.5px ${pill.ring}, 0 0 60px -14px ${pill.ring}` }}
+            role="status"
+            aria-live="polite"
+          >
+            <span className="relative flex w-5 h-5">
+              {tone !== 'idle' && <span className="absolute inline-flex w-full h-full rounded-full opacity-60 animate-ping" style={{ background: pill.dot }} />}
+              <span className="relative inline-flex w-5 h-5 rounded-full" style={{ background: pill.dot, boxShadow: `0 0 16px ${pill.dot}` }} />
+            </span>
+            <span className="text-4xl font-black tracking-tight" style={{ color: pill.text }}>{pill.label}</span>
           </div>
-        )}
-        <div className="mt-5 pt-5 border-t border-white/[0.06]">
-          <button onClick={requestReset} disabled={resetSent} className="w-full py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 text-sm transition-all disabled:opacity-60">Request an password reset</button>
-          {resetSent && <p className="text-xs text-green-300 bg-green-500/10 border border-green-500/25 rounded-xl px-4 py-3 mt-3 text-center animate-fade-in">your request has been submitted! Please wait for an review.</p>}
+          <p className="mt-4 text-[15px] text-white/80">{pill.sub}</p>
+          {up === false && lastReason && <p className="mt-1.5 text-[12px] text-red-200/70 leading-snug">{lastReason}</p>}
+          <p className="mt-3 text-[12px] text-white/40">
+            {lastChecked ? `Last checked ${agoLabel(now - lastChecked)}` : 'Checking now'} · {othersOnline} online
+          </p>
+
+          <div className="mt-6 flex items-center gap-2">
+            <button
+              onClick={refresh}
+              disabled={checking}
+              className="h-10 px-5 rounded-xl text-[13px] font-semibold text-white bg-white/[0.07] border border-white/10 hover:bg-white/[0.12] disabled:opacity-60 transition-colors inline-flex items-center gap-2"
+            >
+              {checking && (
+                <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.4 0 0 5.4 0 12h4z" /></svg>
+              )}
+              {checking ? 'Checking' : 'Check again'}
+            </button>
+            <button
+              onClick={() => { setShowReport((v) => !v); setReportState('idle'); }}
+              className="h-10 px-4 rounded-xl text-[13px] font-medium text-white/60 hover:text-white hover:bg-white/[0.06] transition-colors"
+            >
+              Report issue
+            </button>
+          </div>
+
+          {showReport && (
+            <form onSubmit={submitReport} className="w-full mt-5 flex gap-2 bp-fade">
+              <input
+                autoFocus
+                value={reportText}
+                onChange={(e) => { setReportText(e.target.value); if (reportState !== 'idle') setReportState('idle'); }}
+                placeholder="What happens when you log in?"
+                className="flex-1 min-w-0 h-11 px-4 rounded-xl bg-white/[0.05] border border-white/10 text-sm text-white placeholder-white/35 focus:outline-none focus:border-[color:var(--bp-accent)]"
+              />
+              <button
+                type="submit"
+                disabled={!reportText.trim() || reportState === 'sending'}
+                className="h-11 px-4 rounded-xl text-[13px] font-semibold text-white disabled:opacity-50 transition-opacity"
+                style={{ background: 'linear-gradient(135deg, var(--bp-accent), var(--bp-accent-2))' }}
+              >
+                Send
+              </button>
+            </form>
+          )}
+          {reportState === 'sent' && <p className="mt-3 text-[12px] text-emerald-300">Report sent. Thanks!</p>}
+          {reportState === 'error' && <p className="mt-3 text-[12px] text-red-300">Could not send that. Try again in a moment.</p>}
+        </div>
+
+        <div className="mt-5 flex items-center gap-4 text-[12px] text-white/40">
+          <button onClick={() => navigate('/')} className="hover:text-white transition-colors">Back to login</button>
+          <span className="w-1 h-1 rounded-full bg-white/20" />
+          <button onClick={requestReset} disabled={resetSent} className="hover:text-white transition-colors disabled:hover:text-white/40">
+            {resetSent ? 'Reset requested' : 'Request a password reset'}
+          </button>
         </div>
       </div>
     </div>

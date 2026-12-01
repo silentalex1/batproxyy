@@ -1,4 +1,4 @@
-export type BackgroundId = 'theme' | 'anime' | 'girl' | 'crows' | 'japanese' | 'boondocks' | 'synthwave' | 'bokeh' | 'rain' | 'hive' | 'stars' | 'grid' | 'upload';
+export type BackgroundId = 'theme' | 'anime' | 'girl' | 'crows' | 'japanese' | 'boondocks' | 'synthwave' | 'bokeh' | 'rain' | 'hive' | 'stars' | 'grid' | 'black' | 'upload';
 
 export const BACKGROUNDS: { id: BackgroundId; name: string; kind: 'image' | 'design' | 'upload' }[] = [
   { id: 'theme', name: 'Theme scenery', kind: 'design' },
@@ -13,6 +13,7 @@ export const BACKGROUNDS: { id: BackgroundId; name: string; kind: 'image' | 'des
   { id: 'hive', name: 'Hive', kind: 'design' },
   { id: 'stars', name: 'Stars', kind: 'design' },
   { id: 'grid', name: 'Grid', kind: 'design' },
+  { id: 'black', name: 'Pure black', kind: 'design' },
   { id: 'upload', name: 'Upload', kind: 'upload' }
 ];
 
@@ -30,6 +31,7 @@ const DESIGNS: Record<string, string> = {
   rain: 'repeating-linear-gradient(110deg, transparent 0 26px, rgba(168,85,247,0.10) 26px 27px, transparent 27px 54px, rgba(255,255,255,0.06) 54px 55px), #08080d',
   hive: 'radial-gradient(circle, rgba(168,85,247,0.30) 1.6px, transparent 2.2px), #08080d',
   stars: 'radial-gradient(1.8px 1.8px at 8% 12%, #fff, transparent), radial-gradient(1.4px 1.4px at 18% 32%, #fff, transparent), radial-gradient(2px 2px at 34% 18%, #fff, transparent), radial-gradient(1.6px 1.6px at 48% 8%, #fff, transparent), radial-gradient(2.2px 2.2px at 62% 14%, #fff, transparent), radial-gradient(1.5px 1.5px at 78% 22%, #fff, transparent), radial-gradient(1.9px 1.9px at 88% 38%, #fff, transparent), radial-gradient(1.3px 1.3px at 12% 52%, #fff, transparent), radial-gradient(1.7px 1.7px at 32% 62%, #fff, transparent), radial-gradient(2px 2px at 52% 42%, #fff, transparent), radial-gradient(1.4px 1.4px at 68% 58%, #fff, transparent), radial-gradient(1.8px 1.8px at 84% 68%, #fff, transparent), radial-gradient(1.2px 1.2px at 18% 82%, #fff, transparent), radial-gradient(1.9px 1.9px at 42% 88%, #fff, transparent), radial-gradient(1.6px 1.6px at 64% 78%, #fff, transparent), radial-gradient(1.3px 1.3px at 78% 88%, #fff, transparent), #020208',
+  black: '#000000',
   grid: 'linear-gradient(rgba(168,85,247,0.14) 1px, transparent 1px), linear-gradient(90deg, rgba(168,85,247,0.14) 1px, transparent 1px), #06060b'
 };
 
