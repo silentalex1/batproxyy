@@ -1,53 +1,111 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/newtab.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data: https://cdn.jsdelivr.net https://www.googletagmanager.com https://a.luminsdk.com https://drkesten.com https://milpagan.com https://catholicrebuttals.com https://instructure-ramen.hpsschools.org https://static.cloudflareinsights.com https://firebaseinstallations.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://*.gstatic.com https://*.unity3d.com https://*.unity.com https://*.googleapis.com; worker-src 'self' blob: data: https://cdn.jsdelivr.net; child-src 'self' blob: data: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https: http:; font-src 'self' data: https:; connect-src 'self' blob: data: http: https: ws: wss: https://cloudflareinsights.com https://firebaseinstallations.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://*.unity3d.com https://*.unity.com https://*.googleapis.com; frame-src 'self' blob: http: https:; media-src 'self' blob: data: http: https:;">
-    <title>New Tab</title>
-    <script>
-      (function(){
-        var f=function(m){return /bare-mux|MessagePort|SharedWorker|invalid MessagePort|unload is not allowed|Permissions policy|Grammarly|grm ERROR|createAgentDirectory|SDUI|RegistryCompositionWarning|sdui-core|AngularJS|ApolloClient|PurchaseDialog|RealTime|SignalR|Sentry|cdn-cgi|preload|OTS|Failed to decode|AnalyticsTrackingStore|GSI_LOGGER|FedCM|fedcm|One Tap|passkey|StartAuthentication|pointer-lock|allowfullscreen|Unrecognized feature|OTS parsing|Failed to decode|Failed to load resource|interp|metrics\.roblox|bundle-metrics|rotating-client|discord\.com\/api|apis\.roblox|GoogleAnalyticsEvents|Invalid regular expression/i.test(String(m||''));};
-        var ow=console.warn,oe=console.error,ol=console.log;
-        console.warn=function(){try{if(f(Array.from(arguments).join(' ')))return;}catch(e){} return ow.apply(console,arguments);};
-        console.error=function(){try{if(f(Array.from(arguments).join(' ')))return;}catch(e){} return oe.apply(console,arguments);};
-        console.log=function(){try{if(f(Array.from(arguments).join(' ')))return;}catch(e){} return ol.apply(console,arguments);};
-        window.addEventListener('error',function(e){try{if(f(e.message))e.preventDefault();}catch(ex){}},true);
-        window.addEventListener('unhandledrejection',function(e){try{var m=e.reason&& (e.reason.message||String(e.reason)); if(f(m))e.preventDefault();}catch(ex){}},true);
-        window.addEventListener('error',function(e){
-          var t=e&&e.target;
-          if(!t||t.tagName!=='SCRIPT'||!/\/assets\/index-[^/]+\.js/.test(t.src||''))return;
-          var src=t.src,key='bp-heal:'+src,n=0,tries=0;
-          try{n=Number(sessionStorage.getItem(key)||0);}catch(x){}
-          var give=function(){
-            var d=document.createElement('div');
-            d.style.cssText='position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#07070b;color:#e5e5f0;font:14px system-ui,sans-serif;z-index:2147483647;text-align:center;padding:24px';
-            d.innerHTML='<div><p style="margin:0 0 6px;font-size:16px;font-weight:600">BatProx just updated</p><p style="margin:0 0 16px;color:#8b8ba0">Reload to get the new version.</p><button style="border:0;border-radius:999px;padding:10px 20px;background:#7c3aed;color:#fff;font-weight:600;cursor:pointer">Reload</button></div>';
-            d.querySelector('button').onclick=function(){try{sessionStorage.removeItem(key);}catch(x){}location.reload();};
-            (document.body||document.documentElement).appendChild(d);
-          };
-          if(n>=2){give();return;}
-          try{sessionStorage.setItem(key,String(n+1));}catch(x){}
-          var attempt=function(){
-            tries++;
-            var again=function(){if(tries<4)setTimeout(attempt,1500*tries);else give();};
-            fetch(src,{cache:'reload',credentials:'same-origin'}).then(function(r){
-              if(r.ok&&(r.headers.get('content-type')||'').indexOf('javascript')>=0)location.reload();
-              else again();
-            }).catch(again);
-          };
-          attempt();
-        },true);
-      })();
-    </script>
-    <script src="/baremux/index.js"></script>
-    <script src="/uv/uv.bundle.js"></script>
-    <script src="/uv/uv.config.js"></script>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
-</html>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Batprox - discontinued.</title>
+  <meta name="description" content="Batprox has been discontinued. A goodbye letter from the Batprox team, and a first look at Quorly." />
+  <meta name="theme-color" content="#0d0a12" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="is-locked">
+  <section class="intro" id="intro" role="button" tabindex="0" aria-label="Sorry about this. Batprox is being discontinued. Click to open.">
+    <div class="intro-dots" aria-hidden="true"></div>
+    <div class="intro-inner">
+      <svg class="intro-bat" viewBox="0 0 64 32" aria-hidden="true"><path d="M32 9c1.6-3 3.2-4.5 4-4.5-.2 1.6.2 3 1.2 4 3-2.6 7.6-4 12.8-3.6 3.4.3 7.6 1.8 12 4.6-3 .2-5.4 1.4-6.8 3.4-2-1-4.4-1.2-6.2-.2.8 1.6.6 3.6-.6 5.4-2.4-1.8-5.6-2.2-8.4-.8-1.4.8-2.6 2.6-2.8 5-1.6-2-3.6-3-5.2-3s-3.6 1-5.2 3c-.2-2.4-1.4-4.2-2.8-5-2.8-1.4-6-1-8.4.8-1.2-1.8-1.4-3.8-.6-5.4-1.8-1-4.2-.8-6.2.2C6.4 11.6 4 10.4 1 10.2 5.4 7.4 9.6 5.9 13 5.6c5.2-.4 9.8 1 12.8 3.6 1-1 1.4-2.4 1.2-4 .8 0 2.4 1.5 4 4.5z"/></svg>
+      <h1 class="intro-title">Sorry about this...</h1>
+      <p class="intro-sub">(Batprox is being discontinued.)</p>
+      <p class="intro-cta"><span>Click to open.</span></p>
+    </div>
+  </section>
 
+  <div class="progress" id="progress" aria-hidden="true"><span></span></div>
+
+  <main class="page" id="page" aria-hidden="true">
+    <header class="masthead reveal">
+      <div class="masthead-row">
+        <span class="tag">Batprox</span>
+        <span class="tag tag-ink">Final issue</span>
+      </div>
+      <h2 class="headline">Batprox is <span class="strike">online</span> discontinued.</h2>
+      <p class="dek">A letter to everyone who ever logged in.</p>
+    </header>
+
+    <article class="story">
+      <section class="panel reveal">
+        <p class="caption">Part 1: The letter</p>
+        <p class="lead">Dear users and friends,</p>
+        <p>I am discontinuing Batprox. Many of you may be sad about this, and many of you may not care. I don't really care whether you care or not. It's a website I made personally, so it's my decision whether to keep it up or not.</p>
+      </section>
+
+      <section class="panel panel-tilt-r reveal">
+        <p class="caption">Part 2: Why it existed</p>
+        <p>I designed the website primarily for students and my friends: a private, premium website for gaming, watching movies (which I never got to add), or just using AI in general without being restricted.</p>
+        <p class="aside">That was the main purpose of Batprox, but things have changed...</p>
+      </section>
+
+      <section class="panel panel-dark reveal">
+        <p class="caption caption-alt">Part 3: What happened</p>
+        <p>Recently, while I was keeping Batprox up, I was threatened with expulsion because they thought I used my own AI to "bypass" their filter system. I didn't.</p>
+        <p>I didn't use any AI to bypass anything. You can't use AI to bypass a filter system in general, especially with how strict AI safety guardrails are now.</p>
+      </section>
+
+      <section class="panel panel-tilt-l reveal">
+        <p class="caption">Part 4: The real reason</p>
+        <p>But besides that, many of you may be wondering: why am I discontinuing Batprox?</p>
+        <p>The reason is simple. Too many errors, too many problems, and just too much risk if the school higher-ups found out who once owned this website.</p>
+        <p>But that's not the real reason I'm discontinuing this project. I'm discontinuing it because I'm planning on making a chatting app and website soon, called <span class="quorly">Quorly</span>.</p>
+      </section>
+
+      <section class="panel panel-feature reveal">
+        <p class="caption caption-q">Part 5: Meet <span class="quorly quorly-sm">Quorly</span></p>
+        <div class="q-hero" aria-hidden="true"><span class="quorly quorly-xl">Quorly</span></div>
+        <p><span class="quorly">Quorly</span> is an app and a website. I'm going to release a website about the project soon, but the app itself is a chatting app that's going to have features other chat apps don't have.</p>
+        <p><span class="quorly">Quorly</span> won't just be a chatting app. It will be almost like Instagram, where you can watch videos, post, and more. There will be features such as:</p>
+        <ul class="chips">
+          <li>Conversation cards</li>
+          <li>Live activity layer</li>
+          <li>Stories</li>
+          <li>Dual mode</li>
+          <li>Smart media threads</li>
+          <li>Seamless group chats</li>
+        </ul>
+        <p class="aside">...and many more that I have in store for all of you.</p>
+      </section>
+
+      <div class="duo">
+        <section class="panel panel-tilt-r reveal">
+          <p class="caption">Part 6: About the name</p>
+          <p>You might be thinking, "<span class="quorly">Quorly</span> is a corny name for a chatting app." But if you really think about it, it's not.</p>
+          <p>If <span class="quorly">Quorly</span> gets famous one day, people will know exactly what you're talking about.</p>
+        </section>
+        <div class="bubble-wrap reveal">
+          <p class="bubble">What's your <span class="quorly">Q</span>?</p>
+        </div>
+      </div>
+
+      <section class="panel reveal">
+        <p class="caption">Part 7: One more thing</p>
+        <p>I'm also working on an AI website, which will be another quick release before <span class="quorly">Quorly</span>.</p>
+      </section>
+
+      <section class="finale reveal">
+        <p class="finale-line">With that being said,</p>
+        <p class="finale-big">Goodbye to Batprox<br />and hello to <span class="quorly">Quorly</span>.</p>
+        <p class="signoff">&mdash; The Batprox team, out.</p>
+      </section>
+    </article>
+
+    <footer class="foot">
+      <span>Batprox - discontinued.</span>
+      <button class="top-btn" id="topBtn" type="button">Back to top</button>
+    </footer>
+  </main>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

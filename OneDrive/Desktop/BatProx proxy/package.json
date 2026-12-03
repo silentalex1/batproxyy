@@ -1,52 +1,10 @@
 {
-  "name": "batprox-proxy",
+  "name": "batprox-discontinued",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
+  "type": "module",
   "scripts": {
-    "dev": "concurrently \"node server.js\" \"vite\"",
-    "build": "tsc && vite build",
-    "deploy": "npm run build && node -e \"require('fs').rmSync('dist/_redirects',{force:true})\" && wrangler deploy",
-    "preview": "vite preview",
-    "server": "node server.js",
-    "bridge": "node bridge/batprox-bridge.js",
-    "dev:full": "npm run dev",
-    "start": "node server.js"
-  },
-  "dependencies": {
-    "@mercuryworkshop/bare-mux": "^2.1.9",
-    "@mercuryworkshop/epoxy-transport": "^2.1.28",
-    "@titaniumnetwork-dev/ultraviolet": "^3.2.10",
-    "axios": "^1.19.0",
-    "bcrypt": "^5.1.1",
-    "cors": "^2.8.6",
-    "dompurify": "^3.4.13",
-    "dotenv": "^17.4.2",
-    "express": "^5.2.1",
-    "express-rate-limit": "^7.5.1",
-    "helmet": "^7.2.0",
-    "http-proxy-middleware": "^2.0.10",
-    "js-cookie": "^3.0.8",
-    "jsonwebtoken": "^9.0.3",
-    "jszip": "^3.10.2",
-    "multer": "^2.2.0",
-    "qs": "^6.13.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-markdown": "^10.1.0",
-    "react-router-dom": "^7.18.2",
-    "sqlite3": "^6.0.1",
-    "wisp-server-node": "^1.1.7"
-  },
-  "devDependencies": {
-    "@types/js-cookie": "^3.0.6",
-    "@types/react": "^18.3.12",
-    "@types/react-dom": "^18.3.1",
-    "@vitejs/plugin-react": "^4.7.0",
-    "autoprefixer": "^10.4.20",
-    "concurrently": "^8.2.2",
-    "postcss": "^8.4.49",
-    "tailwindcss": "^3.4.15",
-    "typescript": "^5.6.3",
-    "vite": "^6.4.3"
+    "build": "node build.mjs",
+    "deploy": "node build.mjs && wrangler pages deploy dist"
   }
 }
